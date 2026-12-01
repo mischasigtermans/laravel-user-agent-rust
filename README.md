@@ -1,5 +1,8 @@
 # Laravel User Agent for Rust
 
+[![crates.io](https://img.shields.io/crates/v/laravel-user-agent-rust.svg?style=flat-square)](https://crates.io/crates/laravel-user-agent-rust)
+[![docs.rs](https://img.shields.io/docsrs/laravel-user-agent-rust?style=flat-square)](https://docs.rs/laravel-user-agent-rust)
+
 Browser, platform, device and robot detection from the user agent, for [Laravel for Rust](https://laravel.com/rust).
 
 ## Installation
