@@ -2,6 +2,11 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.1.1] - 2026-12-02
+
+**Changed**
+- `languages` leaves out a language weighted `q=0`, which the browser refuses.
+
 ## [0.1.0] - 2026-12-01
 
 User agent detection for Laravel for Rust.
