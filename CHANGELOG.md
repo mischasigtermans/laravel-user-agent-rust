@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## [0.2.0] - 2026-12-02
 
 **Changed**
 - A robot's `device_type` is `Robot`, whatever device it claims.
