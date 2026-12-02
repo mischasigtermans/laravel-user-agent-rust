@@ -10,10 +10,7 @@ fn ua(headers: &Value) -> UserAgent {
     let mut map = HeaderMap::new();
 
     for (key, value) in headers.as_object().unwrap() {
-        let name = key
-            .trim_start_matches("HTTP_")
-            .replace('_', "-")
-            .to_ascii_lowercase();
+        let name = key.trim_start_matches("HTTP_").replace('_', "-").to_ascii_lowercase();
         map.insert(
             HeaderName::from_bytes(name.as_bytes()).unwrap(),
             HeaderValue::from_bytes(value.as_str().unwrap().as_bytes()).unwrap(),

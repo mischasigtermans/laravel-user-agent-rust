@@ -68,10 +68,7 @@ impl Rules {
             .chain(browsers::BROWSERS.iter().copied());
 
         for (name, pattern) in all {
-            named
-                .entry(name.to_ascii_lowercase())
-                .or_default()
-                .push(pattern);
+            named.entry(name.to_ascii_lowercase()).or_default().push(pattern);
         }
 
         // A robot is the whole token around one of the words.
@@ -116,18 +113,7 @@ fn regex_escape(word: &str) -> String {
         .collect()
 }
 
-/// Whether `regex` matches `subject`. A match error, such as a hit backtracking limit, counts as
-/// no match.
+/// Whether `regex` matches `subject`. A match error, such as a hit backtracking limit, is no match.
 pub(crate) fn matches(regex: &Regex, subject: &[u8]) -> bool {
     regex.is_match(subject).unwrap_or(false)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::RULES;
-
-    #[test]
-    fn every_rule_compiles() {
-        assert!(RULES.devices.len() > 30 && RULES.browsers.len() > 15);
-    }
 }

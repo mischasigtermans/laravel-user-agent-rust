@@ -1,9 +1,7 @@
 //! Operating systems, by the name `platform()` gives.
 //!
-//! The first group of a pattern, when it has one, is the version; `_` in it reads as `.`. Systems
-//! built on another say so too, so the order matters: HarmonyOS before Android, Android and
-//! ChromeOS before Linux. Rules with alternatives in order of preference are written as
-//! lookaheads, as in `browsers.rs`.
+//! The first group is the version. Systems built on another say so too, so the order matters:
+//! HarmonyOS before Android, Android and ChromeOS before Linux.
 
 pub(crate) const PLATFORMS: &[(&str, &str)] = &[
     ("HarmonyOS", r"\bHarmonyOS(?:[ /](\d+(?:\.\d+)*))?"),

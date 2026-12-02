@@ -163,21 +163,18 @@ pub(crate) const WORDS: &[&str] = &[
     "Syndication",
 ];
 
-/// `Ping` as a token of its own, such as `Ping/1.0`, so a word that ends in it, such as
-/// `Shopping/2.0` or the package `com.dianping.v1`, isn't a robot.
+/// `Ping` as a token of its own, so `Shopping/2.0` and `com.dianping.v1` aren't robots.
 pub(crate) const PING: &str = r"(?<![\w.-])Ping(?![\w.-])";
 
-/// Phones and apps whose names hold one of the words but aren't robots, removed before the match:
-/// the words of the model after `Android 8.1.0;`, such as `Capture+` or `Perla`, but not a product
-/// with a version there, such as `ExampleBot/1.0`; the device list Instagram adds after
-/// `Android (31/12;`, which holds codenames such as `htc_botdugls`; and a few more.
+/// Phones and apps whose names hold a robot word, removed before the match: the model after
+/// `Android 8.1.0;` unless it has a version, such as `ExampleBot/1.0`, Instagram's device list after
+/// `Android (31/12;`, and a few more.
 pub(crate) const NOT_ROBOTS: &str = r"\bAndroid [\d.]+;(?: [a-z]{2}(?:[-_][a-z]{2,4})?;)?(?: +[^\s;)/]+(?=[\s;)]|$))+|\bAndroid \(\d+/[^)]*\)|\bCUBOT|\b(?:[A-Z] |ID ?|POWER )bot(?:\d+|\b)|Technology(?: |%20)Preview\b|https?://(?:www\.)?(?:bsalsa|avantbrowser)\.com/?";
 
-/// A web address or an email address. Browsers never put one in their user agent; robots often
-/// say where to read about them, or whom to write to.
+/// A web or email address, which browsers never send.
 pub(crate) const CONTACT: &str = r"https?://|\bwww\.\w|[\w.-]@[a-z0-9-]+\.[a-z]{2,}\b|\(at\)";
 
-/// The name of a robot found by its contact details: the first product in its user agent, after
-/// any quotes or other punctuation it starts with. When that's a web address, the name is its
-/// host, without `www.`: `+http://www.example.com/bot` is `example.com`.
-pub(crate) const NAME: &str = r"^(?:Mozilla/[\d.]+ \((?:compatible; ?)?)?[^\w\s]*(?|https?://(?:www\.)?([a-z0-9][\w.-]*)|([a-z][\w.-]*))";
+/// The name of a robot found by its address: the first product, or the host of a leading web
+/// address, without `www.`.
+pub(crate) const NAME: &str =
+    r"^(?:Mozilla/[\d.]+ \((?:compatible; ?)?)?[^\w\s]*(?|https?://(?:www\.)?([a-z0-9][\w.-]*)|([a-z][\w.-]*))";

@@ -1,11 +1,8 @@
 //! Browsers, by the name `browser()` gives.
 //!
-//! The first group of a pattern, when it has one, is the version. Browsers built on Chrome also
-//! say `Chrome/`, and Chrome also says `Safari/`, so the order matters: in-app and Chromium
-//! browsers first, then Chrome, Firefox and Safari.
-//!
-//! A regex takes the leftmost match, not the first alternative, so a rule whose alternatives go in
-//! order of preference writes each as a lookahead from the start: `^(?|(?=.*?A)|(?=.*?B))`.
+//! The first group is the version. Browsers built on Chrome also say `Chrome/`, and Chrome says
+//! `Safari/`, so the order matters. Alternatives in order of preference are lookaheads from the
+//! start, `^(?|(?=.*?A)|(?=.*?B))`, since a regex takes the leftmost match.
 
 pub(crate) const BROWSERS: &[(&str, &str)] = &[
     // In-app browsers
@@ -25,10 +22,7 @@ pub(crate) const BROWSERS: &[(&str, &str)] = &[
     ("Samsung Internet", r"\bSamsungBrowser/(\d+(?:\.\d+)*)"),
     ("Yandex", r"\bYaBrowser/(\d+(?:\.\d+)*)"),
     ("Vivaldi", r"\bVivaldi/(\d+(?:\.\d+)*)"),
-    (
-        "DuckDuckGo",
-        r"(?|\bDdg/(\d+(?:\.\d+)*)|\bDuckDuckGo/(\d+(?:\.\d+)*))",
-    ),
+    ("DuckDuckGo", r"(?|\bDdg/(\d+(?:\.\d+)*)|\bDuckDuckGo/(\d+(?:\.\d+)*))"),
     (
         "UC Browser",
         r"^(?|(?=.*?\bUC ?Browser/(\d+(?:\.\d+)*))|(?=.*?\bUCWEB))",
@@ -38,10 +32,7 @@ pub(crate) const BROWSERS: &[(&str, &str)] = &[
     ("Mi Browser", r"\bMiuiBrowser/(\d+(?:\.\d+)*)"),
     ("Silk", r"\bSilk/(\d+(?:\.\d+)*)"),
     // The big three, and Internet Explorer
-    (
-        "Chrome",
-        r"\b(?:Chrome|HeadlessChrome|CriOS|CrMo)/(\d+(?:\.\d+)*)",
-    ),
+    ("Chrome", r"\b(?:Chrome|HeadlessChrome|CriOS|CrMo)/(\d+(?:\.\d+)*)"),
     ("Firefox", r"\b(?:Firefox|FxiOS)/(\d+(?:\.\d+)*)"),
     (
         "Internet Explorer",

@@ -9,9 +9,7 @@ async fn show(ua: UserAgent) -> String {
     format!(
         "{} {} on {} ({})",
         ua.browser().unwrap_or("-"),
-        ua.browser()
-            .and_then(|browser| ua.version(browser))
-            .unwrap_or_default(),
+        ua.browser().and_then(|browser| ua.version(browser)).unwrap_or_default(),
         ua.platform().unwrap_or("-"),
         ua.device_type(),
     )
@@ -45,10 +43,7 @@ async fn handlers_take_the_agent_of_the_request() {
     let response = app.get("/").header("user-agent", safari).await;
     assert_eq!(response.text(), "Safari 17.4 on iPadOS (tablet)");
 
-    let response = app
-        .get("/robot")
-        .header("from", "googlebot(at)googlebot.com")
-        .await;
+    let response = app.get("/robot").header("from", "googlebot(at)googlebot.com").await;
     assert_eq!(response.text(), "Googlebot");
 
     let response = app.get("/").await;

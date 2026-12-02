@@ -1,9 +1,7 @@
 //! Devices, by the name `device()` gives.
 //!
-//! Most makers put a model code in the user agent, and the code's scheme says whether it's a phone
-//! or a tablet: Samsung's `SM-P`, `SM-T` and `SM-X` are tablets, its other `SM-` codes are phones. So each
-//! maker's tablet rule comes before its phone rule, and the first match wins. A maker's name alone
-//! names the device but leaves phone or tablet to the rest of the user agent.
+//! A maker's model codes say phone or tablet, so its tablet rule comes before its phone rule, and
+//! the first match wins.
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Kind {
@@ -47,18 +45,13 @@ pub(crate) const DEVICES: &[(&str, Kind, &str)] = &[
         r"\b[A-Z]{3}-(?:AL|AN|L|LX|N|NX|TL|TN|UL|U|NX)\d{1,2}[A-Z]?\b",
     ),
     ("Xiaomi", Tablet, r"\b(?:Mi|Xiaomi|Redmi|POCO) ?Pad\b"),
-    (
-        "Xiaomi",
-        Phone,
-        r"\bXiaomi\b|\bRedmi\b|\bPOCO(?:PHONE)?\b|\bMI \d",
-    ),
+    ("Xiaomi", Phone, r"\bXiaomi\b|\bRedmi\b|\bPOCO(?:PHONE)?\b|\bMI \d"),
     (
         "Xiaomi",
         Maker,
         r"\bM\d{4}[A-Z]\d{1,2}[A-Z]{1,2}\b|\b2\d{6,7}[A-Z]{1,3}\d?[A-Z]?\b",
     ),
-    // OPPO makes OnePlus phones too, and both use `CPH` codes, so each maker gets its own. A
-    // `CPH` code in neither list names no maker.
+    // OnePlus and Oppo share `CPH` codes, so each lists its own.
     (
         "OnePlus",
         Phone,
@@ -111,11 +104,7 @@ pub(crate) const DEVICES: &[(&str, Kind, &str)] = &[
     // Other makers
     ("Kindle", Tablet, r"\bKindle\b|; KF[A-Z]{2,4}\b"),
     ("Motorola", Tablet, r"\bXoom\b"),
-    (
-        "Motorola",
-        Phone,
-        r"\bMotorola\b|\bmoto\b|\bXT\d{4}\b|\bDroid\b",
-    ),
+    ("Motorola", Phone, r"\bMotorola\b|\bmoto\b|\bXT\d{4}\b|\bDroid\b"),
     ("Sony", Tablet, r"\bSGP\d{3}\b|\bXperia Tablet\b"),
     (
         "Sony",
@@ -124,11 +113,7 @@ pub(crate) const DEVICES: &[(&str, Kind, &str)] = &[
     ),
     ("Sony", Maker, r"\bSony"),
     ("LG", Tablet, r"\bLG-V[4-9]\d0\b"),
-    (
-        "LG",
-        Phone,
-        r"\bLG[E-]|\bLG[A-Z]{1,2}\d{3}\b|\bLM-[A-Z]\d{3}",
-    ),
+    ("LG", Phone, r"\bLG[E-]|\bLG[A-Z]{1,2}\d{3}\b|\bLM-[A-Z]\d{3}"),
     ("HTC", Phone, r"\bHTC"),
     ("Nokia", Phone, r"\bNokia\b|\bLumia\b|\bTA-\d{4}\b"),
     (
@@ -138,11 +123,7 @@ pub(crate) const DEVICES: &[(&str, Kind, &str)] = &[
     ),
     ("Asus", Phone, r"\bASUS_|\bZenFone\b"),
     ("BlackBerry", Tablet, r"\bPlayBook\b|\bRIM Tablet\b"),
-    (
-        "BlackBerry",
-        Phone,
-        r"\bBlackBerry\b|\bBB10\b|\bBB[A-F]100\b",
-    ),
+    ("BlackBerry", Phone, r"\bBlackBerry\b|\bBB10\b|\bBB[A-F]100\b"),
     ("Nothing", Phone, r"\bA0(?:63|65|142)\b"),
     ("Fairphone", Phone, r"\bFP[3-6]\b"),
     ("Microsoft", Tablet, r"\bWindows NT [\d.]+; ARM\b"),
