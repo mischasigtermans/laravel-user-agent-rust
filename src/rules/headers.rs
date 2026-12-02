@@ -31,3 +31,13 @@ pub(crate) const ROBOT: &[&str] = &[
     "HTTP_X_ORIGINAL_USER_AGENT",
     "HTTP_X_DEVICE_USER_AGENT",
 ];
+
+/// Whether detection reads this header, so [`UserAgent`](crate::UserAgent) keeps it. Everything
+/// else, such as `Cookie` and `Authorization`, is never copied.
+pub(crate) fn is_read(key: &str) -> bool {
+    key == "HTTP_ACCEPT_LANGUAGE"
+        || key.starts_with("HTTP_CLOUDFRONT_")
+        || USER_AGENT.contains(&key)
+        || ROBOT.contains(&key)
+        || MOBILE.iter().any(|(name, _)| *name == key)
+}

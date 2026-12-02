@@ -1,5 +1,6 @@
-//! The expected answers for 492 requests: every device type, browser, platform and device, 150
-//! robots, CloudFront and WAP headers, and `Accept-Language`.
+//! The expected answers for 492 requests: phones, tablets, desktops and 149 robots across most of
+//! the browsers, platforms and makers the rules know, CloudFront and WAP headers, and
+//! `Accept-Language`.
 
 use laravel::axum::http::{HeaderMap, HeaderName, HeaderValue};
 use laravel_user_agent::UserAgent;

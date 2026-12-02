@@ -275,3 +275,217 @@ fn odd_input_is_read_without_panicking() {
     assert_eq!(empty.browser(), None);
     assert_eq!(empty.device_type(), DeviceType::Desktop);
 }
+
+#[test]
+fn credentials_and_cookies_are_never_kept_or_shown() {
+    let mut map = HeaderMap::new();
+    map.insert(
+        "user-agent",
+        HeaderValue::from_static("Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X)"),
+    );
+    let mut secret = HeaderValue::from_static("Bearer top-secret-token");
+    secret.set_sensitive(true);
+    map.insert("authorization", secret);
+    map.insert(
+        "cookie",
+        HeaderValue::from_static("laravel_session=session-cookie-value"),
+    );
+    map.insert("x-api-key", HeaderValue::from_static("api-key-value"));
+
+    let shown = format!("{:?}", UserAgent::from_headers(&map));
+
+    assert!(shown.contains("iPhone"), "{shown}");
+    for leaked in ["top-secret", "session-cookie", "api-key", "84, 111"] {
+        assert!(!shown.contains(leaked), "{leaked} in {shown}");
+    }
+}
+
+#[test]
+fn huge_headers_are_cut_before_the_rules_read_them() {
+    let huge = "a".repeat(1_000_000);
+    let without_user_agent = headers(&[("from", huge.as_bytes()), ("sec-ch-ua", huge.as_bytes())]);
+    let with_user_agent = headers(&[
+        ("user-agent", huge.as_bytes()),
+        ("x-device-user-agent", huge.as_bytes()),
+    ]);
+
+    let started = std::time::Instant::now();
+    for agent in [&without_user_agent, &with_user_agent] {
+        let _ = (agent.robot(), agent.browser(), agent.device_type());
+    }
+    assert!(
+        started.elapsed() < std::time::Duration::from_secs(1),
+        "{:?}",
+        started.elapsed()
+    );
+    assert!(with_user_agent.user_agent().unwrap().len() <= 500);
+}
+
+#[test]
+fn phone_models_and_codenames_with_robot_words_are_not_robots() {
+    for (user_agent, browser) in [
+        // The Billion Capture+ phone.
+        (
+            "Mozilla/5.0 (Linux; Android 8.1.0; Capture+) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/80.0.3987.87 Mobile Safari/537.36",
+            "Chrome",
+        ),
+        // The Perla phone.
+        (
+            "Mozilla/5.0 (Linux; Android 8.1.0; Perla) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/83.0.4103.106 Mobile Safari/537.36",
+            "Chrome",
+        ),
+        // Instagram names the HTC Desire 22 Pro's codename, `htc_botdugls`.
+        (
+            "Mozilla/5.0 (Linux; Android 12; HTC Desire 22 pro Build/SKQ1.220201.001; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/105.0.5195.136 Mobile Safari/537.36 Instagram 267.0.0.18.93 Android (31/12; 480dpi; 1080x2132; HTC; HTC Desire 22 pro; htc_botdugls; qcom; de_DE; 440638617)",
+            "Instagram",
+        ),
+    ] {
+        let ua = UserAgent::from_user_agent(user_agent);
+
+        assert_eq!(ua.robot(), None, "{user_agent}");
+        assert_eq!(ua.browser(), Some(browser), "{user_agent}");
+        assert_eq!(ua.device_type(), DeviceType::Phone, "{user_agent}");
+    }
+
+    for (user_agent, robot) in [
+        (
+            "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)",
+            "Googlebot",
+        ),
+        (
+            "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; GPTBot/1.2; +https://openai.com/gptbot)",
+            "GPTBot",
+        ),
+        (
+            "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; ClaudeBot/1.0; +claudebot@anthropic.com)",
+            "ClaudeBot",
+        ),
+        (
+            "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; PerplexityBot/1.0; +https://perplexity.ai/perplexitybot)",
+            "PerplexityBot",
+        ),
+        (
+            "Mozilla/5.0 (compatible; bingbot/2.0; +http://www.bing.com/bingbot.htm)",
+            "Bingbot",
+        ),
+    ] {
+        assert_eq!(
+            UserAgent::from_user_agent(user_agent).robot().as_deref(),
+            Some(robot),
+            "{user_agent}"
+        );
+    }
+}
+
+#[test]
+fn a_robot_is_a_robot_whatever_device_it_claims() {
+    let ua = UserAgent::from_user_agent(
+        "Mozilla/5.0 (Linux; Android 6.0.1; Nexus 5X Build/MMB29P) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.6778.204 Mobile Safari/537.36 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)",
+    );
+
+    assert_eq!(ua.robot().as_deref(), Some("Googlebot"));
+    assert_eq!(ua.device_type(), DeviceType::Robot);
+}
+
+#[test]
+fn a_cloudfront_tablet_viewer_is_mobile() {
+    let ua = headers(&[
+        ("cloudfront-is-desktop-viewer", b"false"),
+        ("cloudfront-is-mobile-viewer", b"false"),
+        ("cloudfront-is-tablet-viewer", b"true"),
+    ]);
+
+    assert!(ua.is_tablet() && ua.is_mobile() && !ua.is_phone());
+    assert_eq!(ua.device_type(), DeviceType::Tablet);
+}
+
+#[test]
+fn browsers_that_also_say_safari() {
+    for (user_agent, browser, version) in [
+        (
+            "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/102.0.5005.182 Safari/537.36",
+            "Chrome",
+            "102.0.5005.182",
+        ),
+        (
+            "Mozilla/5.0 (iPhone; CPU iPhone OS 7_1_1 like Mac OS X) AppleWebKit/537.51.2 (KHTML, like Gecko) OPiOS/8.0.1.80062 Mobile/11D201 Safari/9537.53",
+            "Opera Mini",
+            "8.0.1.80062",
+        ),
+    ] {
+        let ua = UserAgent::from_user_agent(user_agent);
+
+        assert_eq!(ua.browser(), Some(browser), "{user_agent}");
+        assert_eq!(
+            ua.version(browser).as_deref(),
+            Some(version),
+            "{user_agent}"
+        );
+    }
+}
+
+#[test]
+fn tvs_are_neither_phones_nor_tablets() {
+    for user_agent in [
+        "Mozilla/5.0 (Linux; Android 9; KIVI 4K Android TV Build/PTO6.200910.002; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/94.0.4606.85 Mobile Safari/537.36",
+        // Silk on a Fire TV stick.
+        "Mozilla/5.0 (Linux; Android 9; AFTEU011) AppleWebKit/537.36 (KHTML, like Gecko) Silk/80.1.145 like Chrome/80.0.3987.119 Safari/537.36",
+        "Mozilla/5.0 (Linux; Android 7.1.2; AFTMM Build/NS6265) AppleWebKit/537.36 (KHTML, like Gecko) Silk/91.1.138 like Chrome/91.0.4472.114 Safari/537.36",
+        "Mozilla/5.0 (SmartHub; SMART-TV; U; Linux/SmartTV+2013; Maple2012) AppleWebKit/535.20+ (KHTML, like Gecko) SmartTV Safari/535.20+",
+    ] {
+        let ua = UserAgent::from_user_agent(user_agent);
+
+        assert!(
+            !ua.is_mobile() && !ua.is_tablet() && !ua.is_desktop(),
+            "{user_agent}"
+        );
+        assert_eq!(ua.device_type(), DeviceType::Other, "{user_agent}");
+    }
+}
+
+#[test]
+fn oppo_model_codes_are_oppo() {
+    for (user_agent, device) in [
+        // The OPPO A5 5G.
+        (
+            "Mozilla/5.0 (Linux; Android 16; CPH2735) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/152.0.0.0 Mobile Safari/537.36",
+            "Oppo",
+        ),
+        // The OnePlus Nord CE 2 Lite.
+        (
+            "Mozilla/5.0 (Linux; Android 12; CPH2381) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/110.0.0.0 Mobile Safari/537.36",
+            "OnePlus",
+        ),
+    ] {
+        assert_eq!(
+            UserAgent::from_user_agent(user_agent).device(),
+            Some(device),
+            "{user_agent}"
+        );
+    }
+}
+
+#[test]
+fn languages_read_only_valid_weights() {
+    let ua = headers(&[("accept-language", b"en;Q=0.8,fr;q=0.5")]);
+    assert_eq!(ua.languages(), ["en", "fr"]);
+
+    // An empty member and a weight that isn't a qvalue are left out.
+    let ua = headers(&[("accept-language", b"en,,fr;q=2oops, de;q=1.5, nl;q=0.123")]);
+    assert_eq!(ua.languages(), ["en", "nl"]);
+
+    // Equal weights keep the order they were sent in.
+    let ua = headers(&[("accept-language", b"de;q=0.5, fr;q=0.5, en;q=1.000")]);
+    assert_eq!(ua.languages(), ["en", "de", "fr"]);
+}
+
+#[test]
+fn versions_are_numbers() {
+    let ua = UserAgent::from_user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/...");
+    assert_eq!(ua.version("Chrome"), None);
+
+    let ua = UserAgent::from_user_agent(
+        "Mozilla/5.0 (iPhone; CPU iPhone OS 17.4.1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148",
+    );
+    assert_eq!(ua.version("iOS").as_deref(), Some("17.4.1"));
+}

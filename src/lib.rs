@@ -52,9 +52,12 @@ use crate::rules::{RULES, Rule, headers, matches, mobile};
 const MAX_USER_AGENT: usize = 500;
 
 /// What a request's headers say about the browser, platform and device that sent it.
-#[derive(Clone, Debug, Default)]
+///
+/// It keeps only the headers detection reads, never cookies or credentials, and its `Debug`
+/// shows the user agent alone.
+#[derive(Clone, Default)]
 pub struct UserAgent {
-    /// The request headers, keyed as `HTTP_USER_AGENT`, the names the rules use.
+    /// The headers detection reads, keyed as `HTTP_USER_AGENT`, the names the rules use.
     headers: HashMap<String, Vec<u8>>,
     user_agent: Option<Vec<u8>>,
 }
@@ -63,7 +66,7 @@ pub struct UserAgent {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum DeviceType {
-    /// A computer: not a phone, a tablet or a robot.
+    /// A computer: not a phone, a tablet, a TV or a robot.
     Desktop,
     /// A phone: mobile, but not a tablet.
     Phone,
@@ -71,7 +74,7 @@ pub enum DeviceType {
     Tablet,
     /// A crawler, a spider or another bot.
     Robot,
-    /// None of these, which only CloudFront's viewer headers can say.
+    /// None of these, such as a TV, or a CloudFront viewer that's none of the others.
     Other,
 }
 
@@ -95,6 +98,17 @@ impl fmt::Display for DeviceType {
     }
 }
 
+impl fmt::Debug for UserAgent {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("UserAgent")
+            .field(
+                "user_agent",
+                &self.user_agent.as_deref().map(String::from_utf8_lossy),
+            )
+            .finish_non_exhaustive()
+    }
+}
+
 impl UserAgent {
     /// Detects from a request's headers: the user agent, and the headers some phones, proxies and
     /// CloudFront add.
@@ -107,6 +121,9 @@ impl UserAgent {
                 "HTTP_{}",
                 name.as_str().to_ascii_uppercase().replace('-', "_")
             );
+            if !headers::is_read(&key) {
+                continue;
+            }
             server
                 .entry(key)
                 .and_modify(|joined| {
@@ -147,8 +164,14 @@ impl UserAgent {
     /// Whether the request comes from a phone or a tablet.
     #[must_use]
     pub fn is_mobile(&self) -> bool {
-        if self.cloudfront_viewer("HTTP_CLOUDFRONT_IS_MOBILE_VIEWER") == Some(true) {
+        if self.cloudfront_viewer("HTTP_CLOUDFRONT_IS_MOBILE_VIEWER") == Some(true)
+            || self.cloudfront_viewer("HTTP_CLOUDFRONT_IS_TABLET_VIEWER") == Some(true)
+        {
             return true;
+        }
+
+        if self.is_tv() {
+            return false;
         }
 
         self.mobile_headers()
@@ -166,6 +189,10 @@ impl UserAgent {
     pub fn is_tablet(&self) -> bool {
         if self.cloudfront_viewer("HTTP_CLOUDFRONT_IS_TABLET_VIEWER") == Some(true) {
             return true;
+        }
+
+        if self.is_tv() {
+            return false;
         }
 
         // A browser on an Android phone says `Mobile`, so without it the device is a tablet,
@@ -188,14 +215,14 @@ impl UserAgent {
         self.is_mobile() && !self.is_tablet()
     }
 
-    /// Whether the request comes from a desktop computer: not a phone, a tablet or a robot.
+    /// Whether the request comes from a desktop computer: not a phone, a tablet, a TV or a robot.
     #[must_use]
     pub fn is_desktop(&self) -> bool {
         if let Some(desktop) = self.cloudfront_viewer("HTTP_CLOUDFRONT_IS_DESKTOP_VIEWER") {
             return desktop;
         }
 
-        !self.is_mobile() && !self.is_tablet() && !self.is_robot()
+        !self.is_mobile() && !self.is_tablet() && !self.is_robot() && !self.is_tv()
     }
 
     /// Whether the request comes from a crawler, a spider or another bot.
@@ -236,17 +263,18 @@ impl UserAgent {
         self.device_rule().map(|rule| rule.name)
     }
 
-    /// Whether the request is a desktop, a phone, a tablet, a robot, or none of these.
+    /// Whether the request is a robot, a desktop, a phone, a tablet, or none of these. A robot is a
+    /// robot whatever device it claims to be.
     #[must_use]
     pub fn device_type(&self) -> DeviceType {
-        if self.is_desktop() {
+        if self.is_robot() {
+            DeviceType::Robot
+        } else if self.is_desktop() {
             DeviceType::Desktop
         } else if self.is_phone() {
             DeviceType::Phone
         } else if self.is_tablet() {
             DeviceType::Tablet
-        } else if self.is_robot() {
-            DeviceType::Robot
         } else {
             DeviceType::Other
         }
@@ -292,8 +320,10 @@ impl UserAgent {
     }
 
     /// The languages of the `Accept-Language` header, most preferred first, such as
-    /// `["nl-nl", "nl", "en"]`. A language sent twice takes its last weight, and one weighted
-    /// `q=0`, which the browser refuses, is left out.
+    /// `["nl-nl", "nl", "en"]`. A language sent twice takes its last weight, languages with the
+    /// same weight keep the order they were sent in, and one weighted `q=0`, which the browser
+    /// refuses, is left out. Empty members and weights that aren't a number from 0 to 1 with at
+    /// most three decimals are skipped.
     #[must_use]
     pub fn languages(&self) -> Vec<String> {
         let Some(header) = self
@@ -305,23 +335,30 @@ impl UserAgent {
         };
 
         let mut languages: Vec<(String, f64)> = Vec::new();
+        let mut index: HashMap<String, usize> = HashMap::new();
 
-        for piece in String::from_utf8_lossy(header).split(',') {
-            let mut parts = piece.split(';');
+        for member in String::from_utf8_lossy(header).split(',') {
+            let mut parts = member.split(';');
             let language = parts.next().unwrap_or_default().trim().to_lowercase();
-            let priority = match parts.next() {
-                Some(quality) if !is_empty(quality.as_bytes()) => {
-                    leading_number(&quality.replace("q=", ""))
+            let mut priority = Some(1.0);
+
+            for parameter in parts {
+                if let Some((name, value)) = parameter.split_once('=')
+                    && name.trim().eq_ignore_ascii_case("q")
+                {
+                    priority = quality(value.trim());
                 }
-                _ => 1.0,
+            }
+
+            let Some(priority) = priority.filter(|_| !language.is_empty()) else {
+                continue;
             };
 
-            match languages
-                .iter_mut()
-                .find(|(existing, _)| *existing == language)
-            {
-                Some(existing) => existing.1 = priority,
-                None => languages.push((language, priority)),
+            if let Some(&at) = index.get(&language) {
+                languages[at].1 = priority;
+            } else {
+                index.insert(language.clone(), languages.len());
+                languages.push((language, priority));
             }
         }
 
@@ -345,6 +382,11 @@ impl UserAgent {
 
     fn first_rule<'r>(&self, rules: &'r [Rule]) -> Option<&'r Rule> {
         rules.iter().find(|rule| self.matches(&rule.regex))
+    }
+
+    /// Whether the user agent says it's a TV or a TV stick.
+    fn is_tv(&self) -> bool {
+        self.matches(&RULES.tv)
     }
 
     fn device_rule(&self) -> Option<&'static Rule> {
@@ -377,8 +419,7 @@ impl UserAgent {
 
         for &header in headers::USER_AGENT {
             if let Some(value) = self.headers.get(header).filter(|value| !is_empty(value)) {
-                user_agent.extend_from_slice(value);
-                user_agent.push(b' ');
+                append_bounded(&mut user_agent, value);
             }
         }
 
@@ -439,8 +480,7 @@ impl UserAgent {
 
         for &header in headers::ROBOT {
             if let Some(value) = self.headers.get(header) {
-                user_agent.extend_from_slice(value);
-                user_agent.push(b' ');
+                append_bounded(&mut user_agent, value);
             }
         }
 
@@ -477,6 +517,16 @@ fn trim(value: &[u8]) -> &[u8] {
 }
 
 /// Trimmed, then cut to 500 bytes.
+/// Appends `value` and a space, never growing past what the rules read, so a huge header costs
+/// no more than a short one.
+fn append_bounded(user_agent: &mut Vec<u8>, value: &[u8]) {
+    let room = (MAX_USER_AGENT + 1).saturating_sub(user_agent.len());
+    user_agent.extend_from_slice(&value[..value.len().min(room)]);
+    if user_agent.len() <= MAX_USER_AGENT {
+        user_agent.push(b' ');
+    }
+}
+
 fn prepare(user_agent: &[u8]) -> Vec<u8> {
     let user_agent = trim(user_agent);
 
@@ -488,6 +538,17 @@ fn contains(haystack: &[u8], needle: &[u8]) -> bool {
         || haystack
             .windows(needle.len())
             .any(|window| window == needle)
+}
+
+/// An `Accept-Language` weight: 0 to 1, with at most three decimals, such as `0.8` or `1.000`.
+fn quality(value: &str) -> Option<f64> {
+    let (whole, decimals) = value.split_once('.').unwrap_or((value, ""));
+    let valid = matches!(whole, "0" | "1")
+        && decimals.len() <= 3
+        && decimals.bytes().all(|byte| byte.is_ascii_digit())
+        && (whole == "0" || decimals.bytes().all(|byte| byte == b'0'));
+
+    valid.then(|| value.parse().ok()).flatten()
 }
 
 /// The longest number at the start, after leading whitespace, or 0: `4.0b2` is `4.0`.

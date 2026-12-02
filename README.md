@@ -131,10 +131,11 @@ assert_eq!(UserAgent::from_headers(&headers).languages(), ["nl-nl", "nl", "en-us
 
 ## What it knows
 
-- **Browsers:** Chrome, Safari, Firefox, Edge, Opera, Samsung Internet, Yandex, Vivaldi, DuckDuckGo, UC Browser, Silk, Internet Explorer and the in-app browsers of Facebook, Instagram and WeChat, each with its version.
-- **Platforms:** Windows, macOS, iOS, iPadOS, Android, HarmonyOS, ChromeOS, KaiOS, Linux and the BSDs, each with its version where the user agent gives one.
-- **Devices:** Apple, Samsung, Google, Xiaomi, OnePlus, Oppo, Realme, Vivo, Huawei and Honor, Lenovo, Motorola, Sony, Kindle and 10 more makers. A maker's model codes say whether it's a phone or a tablet: Samsung's `SM-T` and `SM-X` are tablets, its other `SM-` codes are phones. Android browsers leave out `Mobile` on a tablet, which covers the makers the rules don't name.
+- **Browsers:** Chrome, Safari, Firefox, Edge, Opera, Opera Mini, Samsung Internet, Yandex, Vivaldi, DuckDuckGo, UC Browser, Coc Coc, Huawei Browser, Mi Browser, Silk, Internet Explorer and the in-app browsers of Facebook, Instagram and WeChat, each with its version where the user agent gives one.
+- **Platforms:** Windows, macOS, iOS, iPadOS, Android, HarmonyOS, ChromeOS, KaiOS, Ubuntu, Fedora, FreeBSD, OpenBSD and Linux. The first eight come with their version where the user agent gives one; the rest come without.
+- **Devices:** Apple, Samsung, Google, Xiaomi, OnePlus, Oppo, Realme, Vivo, Huawei and Honor, Lenovo, Motorola, Sony, Kindle and 10 more makers. A maker's model codes say whether it's a phone or a tablet: Samsung's `SM-P`, `SM-T` and `SM-X` are tablets, its other `SM-` codes are phones. Android browsers leave out `Mobile` on a tablet, which covers the makers the rules don't name.
 - **Robots:** search engines, AI crawlers and agents (GPTBot, ClaudeBot, PerplexityBot, GoogleAgent-Mariner), link previews, uptime monitors, headless browsers and HTTP clients.
+- **TVs:** `Android TV`, `SMART-TV`, Fire TV models and other TV markers make a request `Other`, even when the browser says `Mobile`.
 - **Headers:** `User-Agent`, the headers Opera Mini and some proxies put the phone's own user agent in, `Sec-CH-UA-Mobile`, CloudFront's viewer headers, and `From` and `Sec-CH-UA` for robots that send no user agent.
 
 The rules live in `src/rules/`, one file per kind, as plain Rust constants. Adding a maker or a robot is one line.
@@ -161,7 +162,7 @@ cargo test
 
 `tests/detection.rs` checks what a change to the rules is most likely to break: which rule wins when several match, the tablet and robot heuristics, and the headers besides `User-Agent`.
 
-`tests/answers.json` holds the expected answers for 492 requests: every device type, browser, platform and device, 150 robots, and CloudFront, WAP and `Accept-Language` headers. After an intended change to the rules, `BLESS=1 cargo test --test answers` rewrites it; review the diff before you commit it.
+`tests/answers.json` holds the expected answers for 492 requests: phones, tablets, desktops and 149 robots across most of the browsers, platforms and makers the rules know, and CloudFront, WAP and `Accept-Language` headers. After an intended change to the rules, `BLESS=1 cargo test --test answers` rewrites it; review the diff before you commit it.
 
 ## Credits
 

@@ -160,8 +160,10 @@ pub(crate) const WORDS: &[&str] = &[
     "Syndication",
 ];
 
-/// Phones and apps whose names hold one of the words but aren't robots, removed before the match.
-pub(crate) const NOT_ROBOTS: &str = r"\bCUBOT|\b(?:[A-Z] |ID ?|POWER )bot(?:\d+|\b)|Technology(?: |%20)Preview\b|https?://(?:www\.)?(?:bsalsa|avantbrowser)\.com/?";
+/// Phones and apps whose names hold one of the words but aren't robots, removed before the match:
+/// the model after `Android 8.1.0;`, such as `Capture+` or `Perla`, the device list Instagram adds
+/// after `Android (31/12;`, which holds codenames such as `htc_botdugls`, and a few more.
+pub(crate) const NOT_ROBOTS: &str = r"\bAndroid [\d.]+;(?: [a-z]{2}(?:[-_][a-z]{2,4})?;)? [^;)]*|\bAndroid \(\d+/[^)]*\)|\bCUBOT|\b(?:[A-Z] |ID ?|POWER )bot(?:\d+|\b)|Technology(?: |%20)Preview\b|https?://(?:www\.)?(?:bsalsa|avantbrowser)\.com/?";
 
 /// A web address or an email address. Browsers never put one in their user agent; robots often
 /// say where to read about them, or whom to write to.

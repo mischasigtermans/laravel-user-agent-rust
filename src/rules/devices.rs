@@ -1,7 +1,7 @@
 //! Devices, by the name `device()` gives.
 //!
 //! Most makers put a model code in the user agent, and the code's scheme says whether it's a phone
-//! or a tablet: Samsung's `SM-T` and `SM-X` are tablets, its other `SM-` codes are phones. So each
+//! or a tablet: Samsung's `SM-P`, `SM-T` and `SM-X` are tablets, its other `SM-` codes are phones. So each
 //! maker's tablet rule comes before its phone rule, and the first match wins. A maker's name alone
 //! names the device but leaves phone or tablet to the rest of the user agent.
 
@@ -60,7 +60,8 @@ pub(crate) const DEVICES: &[(&str, Kind, &str)] = &[
     (
         "OnePlus",
         Phone,
-        r"\bONEPLUS\b|\b(?:IN|KB|LE|NE|PJ[A-Z]|CPH)2\d{3}\b",
+        // OPPO makes OnePlus phones too, so only these `CPH` codes are OnePlus.
+        r"\bONEPLUS\b|\b(?:IN|KB|LE|NE|PJ[A-Z])2\d{3}\b|\bCPH2(?:381|389|399|401|409|411|413|415|417|419|423|447|449|451|459|465|467|469|487|491|493|513|515|551|569|573|581|583|585|605|609|611|613|619|621|645|647|649|653|655|661|663|691|709|717|719|747|769)\b",
     ),
     ("Oppo", Phone, r"\bOPPO\b|\b(?:CPH|PCH|PDE|PEH)\d{4}\b"),
     ("Realme", Phone, r"\bRMX\d{4}\b"),

@@ -31,6 +31,7 @@ pub(crate) struct Rules {
     pub devices: Vec<Rule>,
     pub mobile: Regex,
     pub tablet: Regex,
+    pub tv: Regex,
     /// Every device, platform and browser rule by lowercase name, for `UserAgent::is`.
     pub named: HashMap<String, Regex>,
     pub robots: Regex,
@@ -93,6 +94,7 @@ impl Rules {
                 .collect(),
             mobile: regex(mobile::WORDS),
             tablet: regex(mobile::TABLET_WORDS),
+            tv: regex(mobile::TV_WORDS),
             named: named
                 .into_iter()
                 .map(|(name, patterns)| (name, regex(&patterns.join("|"))))

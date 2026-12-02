@@ -6,19 +6,19 @@
 //! lookaheads, as in `browsers.rs`.
 
 pub(crate) const PLATFORMS: &[(&str, &str)] = &[
-    ("HarmonyOS", r"\bHarmonyOS(?:[ /]([\d.]+))?"),
-    ("Android", r"\bAndroid(?:[ /-]([\d.]+))?"),
-    ("KaiOS", r"\bKAIOS(?:/([\d.]+))?"),
-    ("iPadOS", r"\biPad\b(?:.*\bOS ([\d_]+))?"),
-    ("iOS", r"\b(?:iPhone|iPod)\b(?:.*\bOS ([\d_]+))?"),
-    ("ChromeOS", r"\bCrOS \S+ ([\d.]+)"),
+    ("HarmonyOS", r"\bHarmonyOS(?:[ /](\d[\d.]*))?"),
+    ("Android", r"\bAndroid(?:[ /-](\d[\d.]*))?"),
+    ("KaiOS", r"\bKAIOS(?:/(\d[\d.]*))?"),
+    ("iPadOS", r"\biPad\b(?:.*\bOS (\d+(?:[._]\d+)*))?"),
+    ("iOS", r"\b(?:iPhone|iPod)\b(?:.*\bOS (\d+(?:[._]\d+)*))?"),
+    ("ChromeOS", r"\bCrOS \S+ (\d[\d.]*)"),
     (
         "Windows",
-        r"^(?|(?=.*?\bWindows NT ([\d.]+))|(?=.*?\bWindows\b))",
+        r"^(?|(?=.*?\bWindows NT (\d[\d.]*))|(?=.*?\bWindows\b))",
     ),
     (
         "macOS",
-        r"^(?|(?=.*?\bMac OS X ([\d_.]+))|(?=.*?\bMacintosh\b))",
+        r"^(?|(?=.*?\bMac OS X (\d[\d_.]*))|(?=.*?\bMacintosh\b))",
     ),
     ("Ubuntu", r"\bUbuntu\b"),
     ("Fedora", r"\bFedora\b"),
