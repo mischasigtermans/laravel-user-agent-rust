@@ -70,6 +70,7 @@ pub(crate) const WORDS: &[&str] = &[
     "NodePing",
     "PingAdmin",
     "Pingoscope",
+    "Page Modified Pinger",
     "StatusCake",
     "Datadog",
     "NewRelic",
@@ -177,5 +178,6 @@ pub(crate) const NOT_ROBOTS: &str = r"\bAndroid [\d.]+;(?: [a-z]{2}(?:[-_][a-z]{
 pub(crate) const CONTACT: &str = r"https?://|\bwww\.\w|[\w.-]@[a-z0-9-]+\.[a-z]{2,}\b|\(at\)";
 
 /// The name of a robot found by its contact details: the first product in its user agent, after
-/// any quotes or other punctuation it starts with.
-pub(crate) const NAME: &str = r"^(?:Mozilla/[\d.]+ \((?:compatible; ?)?)?[^\w\s]*([a-z][\w.-]*)";
+/// any quotes or other punctuation it starts with. When that's a web address, the name is its
+/// host, without `www.`: `+http://www.example.com/bot` is `example.com`.
+pub(crate) const NAME: &str = r"^(?:Mozilla/[\d.]+ \((?:compatible; ?)?)?[^\w\s]*(?|https?://(?:www\.)?([a-z0-9][\w.-]*)|([a-z][\w.-]*))";

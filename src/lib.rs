@@ -123,6 +123,9 @@ impl UserAgent {
     pub fn from_headers(headers: &HeaderMap) -> Self {
         let mut server: HashMap<String, Vec<u8>> = HashMap::new();
         let mut cloudfront = false;
+        // How much of `Accept-Language` was sent, as one line with its lines joined by `, `. Once
+        // it reaches the cap, later lines are ignored, so how the list was split doesn't matter.
+        let mut languages_sent = 0;
 
         for (name, value) in headers {
             // Only `User-Agent` is `HTTP_USER_AGENT`, never a header named `user_agent`.
@@ -144,20 +147,14 @@ impl UserAgent {
             };
             let list = key == "HTTP_ACCEPT_LANGUAGE";
             let joined = server.entry(key).or_default();
+            if list {
+                append_languages(joined, &mut languages_sent, value);
+                continue;
+            }
             if !joined.is_empty() {
                 append_capped(joined, b", ", limit);
             }
-            let room = limit.saturating_sub(joined.len());
             append_capped(joined, value, limit);
-            // A language cut off by the cap is dropped, not read as the part that fits.
-            if list && value.len() > room && value[room] != b',' {
-                let start = joined.len() - room;
-                let end = joined[start..]
-                    .iter()
-                    .rposition(|&byte| byte == b',')
-                    .map_or(start, |comma| start + comma);
-                joined.truncate(end);
-            }
         }
 
         let mut agent = Self {
@@ -544,6 +541,26 @@ fn trim_start(value: &[u8]) -> &[u8] {
 fn append_capped(joined: &mut Vec<u8>, value: &[u8], limit: usize) {
     let room = limit.saturating_sub(joined.len());
     joined.extend_from_slice(&value[..value.len().min(room)]);
+}
+
+/// Appends one `Accept-Language` line, after `, ` when lines came before it, as far as the first
+/// 1,000 bytes of all the lines joined reach. `sent` counts those joined bytes, kept or not. A
+/// language the cap cuts off is dropped, not read as the part that fits.
+fn append_languages(joined: &mut Vec<u8>, sent: &mut usize, value: &[u8]) {
+    if *sent >= MAX_HEADER {
+        return;
+    }
+    let separator: &[u8] = if *sent > 0 { b", " } else { b"" };
+    let room = MAX_HEADER - *sent;
+    let line = || separator.iter().chain(value);
+    let mut field: Vec<u8> = line().take(room).copied().collect();
+    *sent += separator.len() + value.len();
+
+    if line().nth(room).is_some_and(|&next| next != b',') {
+        let end = field.iter().rposition(|&byte| byte == b',').unwrap_or(0);
+        field.truncate(end);
+    }
+    joined.extend_from_slice(&field);
 }
 
 /// Appends a space, when there's something before it, and `value`, never growing past the 500

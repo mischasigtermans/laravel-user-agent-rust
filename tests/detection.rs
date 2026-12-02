@@ -715,3 +715,43 @@ fn amazon_tv_models_and_apple_tv_apps() {
     );
     assert_eq!(ua.device_type(), DeviceType::Phone);
 }
+
+#[test]
+fn languages_dont_depend_on_how_the_header_is_split() {
+    let first = format!("de,{}fr;q=0,en", " ".repeat(995));
+    let combined = format!("{first}, nl");
+
+    let one_line = headers(&[("accept-language", combined.as_bytes())]);
+    let two_lines = headers(&[
+        ("accept-language", first.as_bytes()),
+        ("accept-language", b"nl"),
+    ]);
+
+    assert_eq!(one_line.languages(), ["de"]);
+    assert_eq!(two_lines.languages(), one_line.languages());
+}
+
+#[test]
+fn robots_found_by_their_address_are_named_after_it() {
+    for (user_agent, robot) in [
+        (
+            "Mozilla/5.0 (compatible; +http://tweetedtimes.com)",
+            "Tweetedtimes.com",
+        ),
+        (
+            "Page Modified Pinger (+http://www.pagemodified.com/bots)",
+            "Page Modified Pinger",
+        ),
+        (
+            "'Cloud mapping experiment. Contact research@pdrlabs.net'",
+            "Cloud",
+        ),
+        ("Orbiter/1.2 (http://dailyorbit.com/)", "Orbiter"),
+    ] {
+        assert_eq!(
+            UserAgent::from_user_agent(user_agent).robot().as_deref(),
+            Some(robot),
+            "{user_agent}"
+        );
+    }
+}
