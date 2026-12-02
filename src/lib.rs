@@ -292,7 +292,8 @@ impl UserAgent {
     }
 
     /// The languages of the `Accept-Language` header, most preferred first, such as
-    /// `["nl-nl", "nl", "en"]`.
+    /// `["nl-nl", "nl", "en"]`. A language sent twice takes its last weight, and one weighted
+    /// `q=0`, which the browser refuses, is left out.
     #[must_use]
     pub fn languages(&self) -> Vec<String> {
         let Some(header) = self
@@ -324,6 +325,7 @@ impl UserAgent {
             }
         }
 
+        languages.retain(|&(_, priority)| priority > 0.0);
         languages.sort_by(|(_, a), (_, b)| b.total_cmp(a));
         languages
             .into_iter()

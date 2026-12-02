@@ -210,6 +210,45 @@ fn headers_besides_the_user_agent() {
     // CloudFront decides when it's the only user agent there is.
     let ua = headers(&[("cloudfront-is-tablet-viewer", b"true")]);
     assert_eq!(ua.device_type(), DeviceType::Tablet);
+    let ua = headers(&[
+        ("cloudfront-is-desktop-viewer", b"false"),
+        ("cloudfront-is-mobile-viewer", b"false"),
+        ("cloudfront-is-tablet-viewer", b"false"),
+    ]);
+    assert_eq!(ua.device_type(), DeviceType::Other);
+    assert_eq!(
+        serde_json::to_string(&DeviceType::Phone).unwrap(),
+        r#""phone""#
+    );
+
+    // Two user agent headers are read as one, and "0" counts as none.
+    let ua = headers(&[("user-agent", b"A"), ("user-agent", b"iPhone")]);
+    assert_eq!(ua.user_agent().as_deref(), Some("A, iPhone"));
+    assert!(ua.is_phone());
+    assert_eq!(headers(&[("user-agent", b"0")]).user_agent(), None);
+}
+
+#[test]
+fn languages_follow_their_weights() {
+    let ua = headers(&[(
+        "accept-language",
+        b"en;q=0.5, nl-NL, fr;q=0, NL;q=0.9, en;q=0.95",
+    )]);
+
+    // A repeated language takes its last weight, and q=0 means not at all.
+    assert_eq!(ua.languages(), ["nl-nl", "en", "nl"]);
+    assert_eq!(headers(&[]).languages(), Vec::<String>::new());
+}
+
+#[test]
+fn names_and_versions_read_as_asked() {
+    let ua = UserAgent::from_user_agent(
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.6778.73 Safari/537.36",
+    );
+
+    assert!(ua.is("chrome") && ua.is("Windows"));
+    assert!(!ua.is("Teapot"));
+    assert_eq!(ua.version_number("Chrome"), Some(131.067_787_3));
 }
 
 #[test]
