@@ -67,6 +67,9 @@ pub(crate) const WORDS: &[&str] = &[
     "PTST",
     "GTmetrix",
     "Pingdom",
+    "NodePing",
+    "PingAdmin",
+    "Pingoscope",
     "StatusCake",
     "Datadog",
     "NewRelic",
@@ -159,9 +162,9 @@ pub(crate) const WORDS: &[&str] = &[
     "Syndication",
 ];
 
-/// Words that only count in a token with no dot before them, so an app's package name, such as
-/// `com.dianping.v1`, isn't a robot, while `NodePing` is.
-pub(crate) const TOKEN_WORDS: &[&str] = &["ping"];
+/// `Ping` as a token of its own, such as `Ping/1.0`, so a word that ends in it, such as
+/// `Shopping/2.0` or the package `com.dianping.v1`, isn't a robot.
+pub(crate) const PING: &str = r"(?<![\w.-])Ping(?![\w.-])";
 
 /// Phones and apps whose names hold one of the words but aren't robots, removed before the match:
 /// the words of the model after `Android 8.1.0;`, such as `Capture+` or `Perla`, but not a product
@@ -173,5 +176,6 @@ pub(crate) const NOT_ROBOTS: &str = r"\bAndroid [\d.]+;(?: [a-z]{2}(?:[-_][a-z]{
 /// say where to read about them, or whom to write to.
 pub(crate) const CONTACT: &str = r"https?://|\bwww\.\w|[\w.-]@[a-z0-9-]+\.[a-z]{2,}\b|\(at\)";
 
-/// The name of a robot found by its contact details: the first product in its user agent.
-pub(crate) const NAME: &str = r"^(?:Mozilla/[\d.]+ \((?:compatible; ?)?)?([a-z][\w.-]*)";
+/// The name of a robot found by its contact details: the first product in its user agent, after
+/// any quotes or other punctuation it starts with.
+pub(crate) const NAME: &str = r"^(?:Mozilla/[\d.]+ \((?:compatible; ?)?)?[^\w\s]*([a-z][\w.-]*)";

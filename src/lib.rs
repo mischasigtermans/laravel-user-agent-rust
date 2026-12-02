@@ -57,7 +57,7 @@ const MAX_HEADER: usize = 1_000;
 /// What a request's headers say about the browser, platform and device that sent it.
 ///
 /// It keeps only the headers detection reads, never cookies or credentials, and its `Debug`
-/// shows what was detected, never the user agent itself.
+/// shows what was detected, never the user agent itself or a robot's name.
 #[derive(Clone, Default)]
 pub struct UserAgent {
     /// The headers detection reads, keyed as `HTTP_USER_AGENT`, the names the rules use, and cut
@@ -111,7 +111,7 @@ impl fmt::Debug for UserAgent {
             .field("browser", &self.browser())
             .field("platform", &self.platform())
             .field("device_type", &self.device_type())
-            .field("robot", &self.robot())
+            .field("is_robot", &self.is_robot())
             .finish()
     }
 }
@@ -142,11 +142,22 @@ impl UserAgent {
             } else {
                 (value.as_bytes(), MAX_HEADER)
             };
+            let list = key == "HTTP_ACCEPT_LANGUAGE";
             let joined = server.entry(key).or_default();
             if !joined.is_empty() {
                 append_capped(joined, b", ", limit);
             }
+            let room = limit.saturating_sub(joined.len());
             append_capped(joined, value, limit);
+            // A language cut off by the cap is dropped, not read as the part that fits.
+            if list && value.len() > room && value[room] != b',' {
+                let start = joined.len() - room;
+                let end = joined[start..]
+                    .iter()
+                    .rposition(|&byte| byte == b',')
+                    .map_or(start, |comma| start + comma);
+                joined.truncate(end);
+            }
         }
 
         let mut agent = Self {
@@ -200,7 +211,8 @@ impl UserAgent {
             || self
                 .device_rule()
                 .is_some_and(|rule| matches!(rule.kind, Some(Kind::Phone | Kind::Tablet)))
-            || self.is_tablet()
+            // Every other way `is_tablet` can be true is covered above.
+            || self.matches(&RULES.tablet)
     }
 
     /// Whether the request comes from a tablet.
@@ -425,7 +437,7 @@ impl UserAgent {
 
         for &header in headers::USER_AGENT {
             if let Some(value) = self.headers.get(header).filter(|value| !is_empty(value)) {
-                append_bounded(&mut user_agent, value);
+                append_joined(&mut user_agent, value);
             }
         }
 
@@ -481,7 +493,7 @@ impl UserAgent {
 
         for &header in headers::ROBOT {
             if let Some(value) = self.headers.get(header) {
-                append_bounded(&mut user_agent, value);
+                append_joined(&mut user_agent, value);
             }
         }
 
@@ -534,14 +546,13 @@ fn append_capped(joined: &mut Vec<u8>, value: &[u8], limit: usize) {
     joined.extend_from_slice(&value[..value.len().min(room)]);
 }
 
-/// Appends `value` and a space, never growing past what the rules read, so a huge header costs
-/// no more than a short one.
-fn append_bounded(user_agent: &mut Vec<u8>, value: &[u8]) {
-    let room = (MAX_USER_AGENT + 1).saturating_sub(user_agent.len());
-    user_agent.extend_from_slice(&value[..value.len().min(room)]);
-    if user_agent.len() <= MAX_USER_AGENT {
-        user_agent.push(b' ');
+/// Appends a space, when there's something before it, and `value`, never growing past the 500
+/// bytes the rules read.
+fn append_joined(user_agent: &mut Vec<u8>, value: &[u8]) {
+    if !user_agent.is_empty() {
+        append_capped(user_agent, b" ", MAX_USER_AGENT);
     }
+    append_capped(user_agent, value, MAX_USER_AGENT);
 }
 
 /// Trimmed, then cut to 500 bytes.
@@ -642,6 +653,19 @@ fn leading_number(value: &str) -> f64 {
 mod tests {
     use super::{UserAgent, leading_number};
     use laravel::axum::http::{HeaderMap, HeaderValue};
+
+    #[test]
+    fn robot_headers_are_joined_within_500_bytes() {
+        let huge = HeaderValue::from_str(&"a".repeat(600)).unwrap();
+        let mut map = HeaderMap::new();
+        map.insert("from", huge.clone());
+        map.insert("sec-ch-ua", huge);
+
+        assert_eq!(
+            UserAgent::from_headers(&map).crawler_user_agent().len(),
+            500
+        );
+    }
 
     #[test]
     fn keeps_only_the_cloudfront_headers_detection_reads() {

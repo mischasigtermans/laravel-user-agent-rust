@@ -10,11 +10,11 @@ All notable changes to this project are documented in this file.
 - A tablet is mobile too, also a CloudFront tablet viewer.
 
 **Fixed**
-- `UserAgent` keeps only the headers detection reads, never cookies or credentials, and its `Debug` shows the browser, platform, device type and robot, never the user agent itself.
+- `UserAgent` keeps only the headers detection reads, never cookies or credentials, and its `Debug` shows the browser, platform, device type and whether it's a robot, never the user agent itself or a robot's name.
 - Header names match exactly, so a header named `user_agent` isn't `User-Agent`.
-- The user agent headers and the headers robots name themselves in are kept from their first character after leading blanks, and only up to 500 bytes. Any other header detection reads, such as `Accept-Language`, is kept up to 1,000 bytes.
+- The user agent headers and the headers robots name themselves in are kept from their first character after leading blanks, and only up to 500 bytes, also when several are joined, spaces included. Any other header detection reads, such as `Accept-Language`, is kept up to 1,000 bytes, and a language the cap cuts off is dropped.
 - Phone models and codenames such as `Capture+`, `Perla` and `htc_botdugls` are no longer robots, while a product with a version in the model field, such as `ExampleBot/1.0`, still is.
-- `ping` inside an app's package name, such as `com.dianping.v1`, no longer makes a robot.
+- `ping` only makes a robot as a token of its own, such as `Ping/1.0`, or in a named monitor such as `NodePing`, so `Shopping/2.0` and the package `com.dianping.v1` aren't robots.
 - `HeadlessChrome` is Chrome and `OPiOS` is Opera Mini, not Safari.
 - `CPH` model codes name OnePlus or Oppo only when the code is one of theirs.
 - `languages` reads `Q=` in any case, and skips a member that isn't a language range such as `en-US` or `*`, with at most one `q` weight from 0 to 1 with up to three decimals.

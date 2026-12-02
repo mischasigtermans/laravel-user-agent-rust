@@ -75,15 +75,11 @@ impl Rules {
         }
 
         // A robot is the whole token around one of the words.
-        let alternatives = |words: &[&str]| {
-            words
-                .iter()
-                .map(|word| regex_escape(word))
-                .collect::<Vec<_>>()
-                .join("|")
-        };
-        let words = alternatives(robots::WORDS);
-        let token_words = alternatives(robots::TOKEN_WORDS);
+        let words = robots::WORDS
+            .iter()
+            .map(|word| regex_escape(word))
+            .collect::<Vec<_>>()
+            .join("|");
 
         Self {
             browsers: rules(browsers::BROWSERS),
@@ -103,9 +99,7 @@ impl Rules {
                 .into_iter()
                 .map(|(name, patterns)| (name, regex(&patterns.join("|"))))
                 .collect(),
-            robots: regex(&format!(
-                r"[\w.-]*(?:{words})[\w.-]*|(?<![\w.-])[\w-]*(?:{token_words})[\w.-]*"
-            )),
+            robots: regex(&format!(r"[\w.-]*(?:{words})[\w.-]*|{}", robots::PING)),
             not_robots: regex(robots::NOT_ROBOTS),
             contact: regex(robots::CONTACT),
             robot_name: regex(robots::NAME),

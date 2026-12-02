@@ -323,20 +323,6 @@ fn huge_headers_are_kept_only_up_to_the_cap() {
         ("x-device-user-agent", huge.as_bytes()),
     ]);
     assert_eq!(ua.user_agent().unwrap().len(), 500);
-
-    // 676 two-letter languages take 2,027 bytes; the first 1,000 hold 333 of them and the first
-    // letter of the next.
-    let codes: Vec<String> = (b'a'..=b'z')
-        .flat_map(|first| {
-            (b'a'..=b'z').map(move |second| format!("{}{}", first as char, second as char))
-        })
-        .collect();
-    let ua = headers(&[("accept-language", codes.join(",").as_bytes())]);
-    let languages = ua.languages();
-
-    assert_eq!(languages.len(), 334);
-    assert_eq!(languages[332], codes[332]);
-    assert_eq!(languages[333], codes[333][..1]);
 }
 
 #[test]
@@ -521,7 +507,7 @@ fn debug_shows_what_was_detected_never_the_user_agent() {
 
     assert_eq!(
         shown,
-        r#"UserAgent { browser: Some("Safari"), platform: Some("iOS"), device_type: Phone, robot: None }"#
+        r#"UserAgent { browser: Some("Safari"), platform: Some("iOS"), device_type: Phone, is_robot: false }"#
     );
 }
 
@@ -589,8 +575,14 @@ fn every_oneplus_and_oppo_cph_code_names_its_maker() {
         ("CPH2745", Some("OnePlus")),
         ("CPH2749", Some("OnePlus")),
         ("CPH2707", Some("OnePlus")),
-        // The OPPO A5 5G.
+        // OnePlus Nord N300 5G, Nord CE 3 5G and Nord N20 SE.
+        ("CPH2389", Some("OnePlus")),
+        ("CPH2569", Some("OnePlus")),
+        ("CPH2469", Some("OnePlus")),
+        // The OPPO A5 5G and Find N2, and a five-digit Oppo code.
         ("CPH2735", Some("Oppo")),
+        ("CPH2439", Some("Oppo")),
+        ("CPH21859", Some("Oppo")),
         // A code neither maker uses.
         ("CPH2000", None),
     ] {
@@ -648,4 +640,78 @@ fn versions_are_dotted_numbers() {
         "Mozilla/5.0 (iPhone; CPU iPhone OS 17_4__1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148",
     );
     assert_eq!(ua.version("iOS").as_deref(), Some("17.4"));
+}
+
+#[test]
+fn a_language_cut_off_by_the_cap_is_dropped() {
+    // `fr;q=0` ends on byte 1,000, the last one kept: French is refused.
+    let inside = format!("de,{}fr;q=0,en", " ".repeat(991));
+    assert_eq!(
+        headers(&[("accept-language", inside.as_bytes())]).languages(),
+        ["de"]
+    );
+
+    // Four bytes later the cap falls right after `fr`, so the member is dropped, never read as
+    // `fr` with the full weight.
+    let outside = format!("de,{}fr;q=0,en", " ".repeat(995));
+    assert_eq!(
+        headers(&[("accept-language", outside.as_bytes())]).languages(),
+        ["de"]
+    );
+}
+
+#[test]
+fn debug_never_shows_a_robot_name() {
+    for header in ["user-agent", "x-original-user-agent", "from"] {
+        let mut map = HeaderMap::new();
+        let mut value = HeaderValue::from_static("PrivateBot-ABC/1.0");
+        value.set_sensitive(true);
+        map.insert(header, value);
+
+        let ua = UserAgent::from_headers(&map);
+        let shown = format!("{ua:?}");
+
+        assert!(ua.is_robot(), "{header}");
+        assert!(shown.contains("is_robot: true"), "{header}: {shown}");
+        assert!(!shown.contains("PrivateBot"), "{header}: {shown}");
+    }
+}
+
+#[test]
+fn ping_is_a_robot_only_as_a_token_of_its_own() {
+    let ua = UserAgent::from_user_agent(
+        "Shopping/2.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148",
+    );
+    assert_eq!(ua.robot(), None);
+    assert_eq!(ua.device_type(), DeviceType::Phone);
+
+    assert_eq!(
+        UserAgent::from_user_agent("Ping/1.0").robot().as_deref(),
+        Some("Ping")
+    );
+
+    // Without `ping`, its email address gives this one away, quoted as it is.
+    let ua = UserAgent::from_user_agent("'Cloud mapping experiment. Contact research@pdrlabs.net'");
+    assert_eq!(ua.robot().as_deref(), Some("Cloud"));
+}
+
+#[test]
+fn amazon_tv_models_and_apple_tv_apps() {
+    for user_agent in [
+        "Amazon;AFTTI43;756a522d9f1648b89e76e80be654456a;;tpapi",
+        // The iTunes on an Apple TV.
+        "iTunes-AppleTV/4.1",
+    ] {
+        assert_eq!(
+            UserAgent::from_user_agent(user_agent).device_type(),
+            DeviceType::Other,
+            "{user_agent}"
+        );
+    }
+
+    // An app named `AppleTV` on an iPhone, with no Apple TV hardware or tvOS.
+    let ua = UserAgent::from_user_agent(
+        "AppleTV/1.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148",
+    );
+    assert_eq!(ua.device_type(), DeviceType::Phone);
 }

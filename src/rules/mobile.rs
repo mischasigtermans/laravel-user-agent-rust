@@ -11,6 +11,7 @@ pub(crate) const TABLET_WORDS: &str = r"\bTablet\b(?! PC)";
 
 /// Words only TVs and TV sticks put in their user agent, such as `Android TV`, `Google TV`,
 /// `SMART-TV`, the Fire TV models, which start with `AFT`, and Apple TV's hardware, such as
-/// `AppleTV11,1` or `tvOS 26.4`, but not an app named after it. A TV is neither a phone nor a
-/// tablet, even when its browser says `Mobile`.
-pub(crate) const TV_WORDS: &str = r"\bAndroid TV\b|\bGoogle ?TV\b|\bSMART-?TV\b|\bHbbTV/|\bCrKey/|\bRoku/|; AFT[A-Z0-9]{1,10}(?:\)| Build/)|\bAmazon AFT[A-Z0-9]{1,10}\b|\bKepler/|\bAppleTV[\d,;/]|\bApple TV(?:;| \d)|\btvOS ?\d";
+/// `AppleTV11,1`, `tvOS 26.4` or its iTunes, `iTunes-AppleTV/4.1`, but not an app named after it,
+/// such as `AppleTV/1.0 (iPhone; ...)`. A TV is neither a phone nor a tablet, even when its
+/// browser says `Mobile`.
+pub(crate) const TV_WORDS: &str = r"\bAndroid TV\b|\bGoogle ?TV\b|\bSMART-?TV\b|\bHbbTV/|\bCrKey/|\bRoku/|; AFT[A-Z0-9]{1,10}(?:\)| Build/)|\bAmazon[ ;]AFT[A-Z0-9]{1,10}\b|\bKepler/|\bAppleTV[\d,;]|\biTunes-AppleTV/|\bApple TV(?:;| \d)|\btvOS ?\d";
