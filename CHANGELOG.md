@@ -6,17 +6,19 @@ All notable changes to this project are documented in this file.
 
 **Changed**
 - `device_type` is `Robot` for a robot, whatever device it claims to be.
-- A TV, such as `Android TV`, `SMART-TV` or a Fire TV, is `Other`: not mobile, a tablet or a desktop.
-- A CloudFront tablet viewer is mobile too.
+- A TV, such as `Android TV`, `Google TV`, `SMART-TV`, a Fire TV or an Apple TV, is `Other`: not mobile, a tablet or a desktop.
+- A tablet is mobile too, also a CloudFront tablet viewer.
 
 **Fixed**
-- `UserAgent` keeps only the headers detection reads, and its `Debug` shows the user agent alone, never cookies or credentials.
-- Headers are cut to 500 bytes before the rules read them.
-- Phone models and codenames such as `Capture+`, `Perla` and `htc_botdugls` are no longer robots.
+- `UserAgent` keeps only the headers detection reads, never cookies or credentials, and its `Debug` shows the browser, platform, device type and robot, never the user agent itself.
+- Header names match exactly, so a header named `user_agent` isn't `User-Agent`.
+- The user agent headers and the headers robots name themselves in are kept from their first character after leading blanks, and only up to 500 bytes. Any other header detection reads, such as `Accept-Language`, is kept up to 1,000 bytes.
+- Phone models and codenames such as `Capture+`, `Perla` and `htc_botdugls` are no longer robots, while a product with a version in the model field, such as `ExampleBot/1.0`, still is.
+- `ping` inside an app's package name, such as `com.dianping.v1`, no longer makes a robot.
 - `HeadlessChrome` is Chrome and `OPiOS` is Opera Mini, not Safari.
-- `CPH` model codes are Oppo, except the ones OnePlus uses.
-- `languages` reads `Q=` in any case, and skips empty members and weights that aren't a number from 0 to 1 with at most three decimals.
-- A version needs a digit, so `Chrome/...` has none, and iOS reads `17.4.1` as well as `17_4_1`.
+- `CPH` model codes name OnePlus or Oppo only when the code is one of theirs.
+- `languages` reads `Q=` in any case, and skips a member that isn't a language range such as `en-US` or `*`, with at most one `q` weight from 0 to 1 with up to three decimals.
+- A version is digits separated by single dots, so `Chrome/...` has none and `Chrome/1..2.` is `1`, and iOS reads `17.4.1` as well as `17_4_1`.
 
 ## [0.1.1] - 2026-12-02
 

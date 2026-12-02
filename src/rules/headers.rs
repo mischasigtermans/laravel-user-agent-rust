@@ -32,12 +32,24 @@ pub(crate) const ROBOT: &[&str] = &[
     "HTTP_X_DEVICE_USER_AGENT",
 ];
 
+/// The CloudFront viewer headers detection reads. Any other `CloudFront-` header only says that
+/// CloudFront sent the request.
+pub(crate) const CLOUDFRONT: &[&str] = &[
+    "HTTP_CLOUDFRONT_IS_DESKTOP_VIEWER",
+    "HTTP_CLOUDFRONT_IS_MOBILE_VIEWER",
+    "HTTP_CLOUDFRONT_IS_TABLET_VIEWER",
+];
+
 /// Whether detection reads this header, so [`UserAgent`](crate::UserAgent) keeps it. Everything
 /// else, such as `Cookie` and `Authorization`, is never copied.
 pub(crate) fn is_read(key: &str) -> bool {
     key == "HTTP_ACCEPT_LANGUAGE"
-        || key.starts_with("HTTP_CLOUDFRONT_")
-        || USER_AGENT.contains(&key)
-        || ROBOT.contains(&key)
+        || CLOUDFRONT.contains(&key)
+        || is_user_agent(key)
         || MOBILE.iter().any(|(name, _)| *name == key)
+}
+
+/// Whether the header holds a user agent, or a robot's name, which detection reads 500 bytes of.
+pub(crate) fn is_user_agent(key: &str) -> bool {
+    USER_AGENT.contains(&key) || ROBOT.contains(&key)
 }

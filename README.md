@@ -97,7 +97,7 @@ assert_eq!(ua.version("iOS").as_deref(), Some("17.4.1"));
 assert_eq!(ua.version_number("iOS"), Some(17.41));
 ```
 
-`version` gives the version with dots, also where the user agent writes `17_4_1`. `version_number` gives it as a number: everything after the first dot becomes decimals, so `17.4.1` is `17.41`.
+`version` gives the version with dots, also where the user agent writes `17_4_1`. `version_number` gives it as a number: everything after the first dot becomes decimals, so `17.4.1` is `17.41`. Use it for a quick check such as `>= 17.0`, not for ordering versions: `17.10` and `17.1` are both `17.1`.
 
 ### Matching a rule by name
 
@@ -135,7 +135,7 @@ assert_eq!(UserAgent::from_headers(&headers).languages(), ["nl-nl", "nl", "en-us
 - **Platforms:** Windows, macOS, iOS, iPadOS, Android, HarmonyOS, ChromeOS, KaiOS, Ubuntu, Fedora, FreeBSD, OpenBSD and Linux. The first eight come with their version where the user agent gives one; the rest come without.
 - **Devices:** Apple, Samsung, Google, Xiaomi, OnePlus, Oppo, Realme, Vivo, Huawei and Honor, Lenovo, Motorola, Sony, Kindle and 10 more makers. A maker's model codes say whether it's a phone or a tablet: Samsung's `SM-P`, `SM-T` and `SM-X` are tablets, its other `SM-` codes are phones. Android browsers leave out `Mobile` on a tablet, which covers the makers the rules don't name.
 - **Robots:** search engines, AI crawlers and agents (GPTBot, ClaudeBot, PerplexityBot, GoogleAgent-Mariner), link previews, uptime monitors, headless browsers and HTTP clients.
-- **TVs:** `Android TV`, `SMART-TV`, Fire TV models and other TV markers make a request `Other`, even when the browser says `Mobile`.
+- **TVs:** `Android TV`, `Google TV`, `SMART-TV`, Fire TV models, Apple TV hardware and other TV markers make a request `Other`, even when the browser says `Mobile`.
 - **Headers:** `User-Agent`, the headers Opera Mini and some proxies put the phone's own user agent in, `Sec-CH-UA-Mobile`, CloudFront's viewer headers, and `From` and `Sec-CH-UA` for robots that send no user agent.
 
 The rules live in `src/rules/`, one file per kind, as plain Rust constants. Adding a maker or a robot is one line.

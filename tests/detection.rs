@@ -294,31 +294,49 @@ fn credentials_and_cookies_are_never_kept_or_shown() {
 
     let shown = format!("{:?}", UserAgent::from_headers(&map));
 
-    assert!(shown.contains("iPhone"), "{shown}");
+    assert!(shown.contains("iOS") && shown.contains("Phone"), "{shown}");
     for leaked in ["top-secret", "session-cookie", "api-key", "84, 111"] {
         assert!(!shown.contains(leaked), "{leaked} in {shown}");
     }
 }
 
 #[test]
-fn huge_headers_are_cut_before_the_rules_read_them() {
+fn leading_blanks_dont_use_up_the_user_agent() {
+    let user_agent = format!(
+        "{}Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/152.0",
+        " ".repeat(501)
+    );
+    let ua = headers(&[("user-agent", user_agent.as_bytes())]);
+
+    assert_eq!(ua.browser(), Some("Chrome"));
+    assert_eq!(
+        ua.browser(),
+        UserAgent::from_user_agent(&user_agent).browser()
+    );
+}
+
+#[test]
+fn huge_headers_are_kept_only_up_to_the_cap() {
     let huge = "a".repeat(1_000_000);
-    let without_user_agent = headers(&[("from", huge.as_bytes()), ("sec-ch-ua", huge.as_bytes())]);
-    let with_user_agent = headers(&[
+    let ua = headers(&[
         ("user-agent", huge.as_bytes()),
         ("x-device-user-agent", huge.as_bytes()),
     ]);
+    assert_eq!(ua.user_agent().unwrap().len(), 500);
 
-    let started = std::time::Instant::now();
-    for agent in [&without_user_agent, &with_user_agent] {
-        let _ = (agent.robot(), agent.browser(), agent.device_type());
-    }
-    assert!(
-        started.elapsed() < std::time::Duration::from_secs(1),
-        "{:?}",
-        started.elapsed()
-    );
-    assert!(with_user_agent.user_agent().unwrap().len() <= 500);
+    // 676 two-letter languages take 2,027 bytes; the first 1,000 hold 333 of them and the first
+    // letter of the next.
+    let codes: Vec<String> = (b'a'..=b'z')
+        .flat_map(|first| {
+            (b'a'..=b'z').map(move |second| format!("{}{}", first as char, second as char))
+        })
+        .collect();
+    let ua = headers(&[("accept-language", codes.join(",").as_bytes())]);
+    let languages = ua.languages();
+
+    assert_eq!(languages.len(), 334);
+    assert_eq!(languages[332], codes[332]);
+    assert_eq!(languages[333], codes[333][..1]);
 }
 
 #[test]
@@ -488,4 +506,146 @@ fn versions_are_numbers() {
         "Mozilla/5.0 (iPhone; CPU iPhone OS 17.4.1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148",
     );
     assert_eq!(ua.version("iOS").as_deref(), Some("17.4.1"));
+}
+
+#[test]
+fn debug_shows_what_was_detected_never_the_user_agent() {
+    let mut map = HeaderMap::new();
+    let mut user_agent = HeaderValue::from_static(
+        "Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Mobile/15E148 Safari/604.1 secret-session-id",
+    );
+    user_agent.set_sensitive(true);
+    map.insert("user-agent", user_agent);
+
+    let shown = format!("{:?}", UserAgent::from_headers(&map));
+
+    assert_eq!(
+        shown,
+        r#"UserAgent { browser: Some("Safari"), platform: Some("iOS"), device_type: Phone, robot: None }"#
+    );
+}
+
+#[test]
+fn header_names_match_exactly() {
+    // `user_agent` isn't `User-Agent`.
+    let ua = headers(&[(
+        "user_agent",
+        b"Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X)",
+    )]);
+    assert_eq!(ua.user_agent(), None);
+    assert_eq!(ua.device_type(), DeviceType::Desktop);
+
+    // Any `CloudFront-` header says CloudFront sent the request.
+    let ua = headers(&[("cloudfront-viewer-country", b"NL")]);
+    assert_eq!(ua.user_agent().as_deref(), Some("Amazon CloudFront"));
+}
+
+#[test]
+fn a_robot_in_the_model_field_or_an_app_package_name() {
+    // A product with a version where the model goes is still a robot.
+    let ua = UserAgent::from_user_agent(
+        "Mozilla/5.0 (Linux; Android 10; ExampleBot/1.0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36",
+    );
+    assert_eq!(ua.robot().as_deref(), Some("ExampleBot"));
+
+    // The Dianping app names its package, `com.dianping.v1`.
+    let ua = UserAgent::from_user_agent(
+        "Mozilla/5.0 (Linux; Android 4.4.2; GT-I9502 Build/KOT49H) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/30.0.0.0 Mobile Safari/537.36 MApi 1.0 (com.dianping.v1 7.0.0 om_sd_360sz GT-I9502; Android 4.4.2) MApi 1.0 (com.dianping.v1 7.0.0 om_sd_360sz GT-I9502; Android 4.4.2) efte/1.0 (efte-for-android)",
+    );
+    assert_eq!(ua.robot(), None);
+    assert_eq!(ua.device_type(), DeviceType::Phone);
+
+    // A monitor named for pinging still is one.
+    for (user_agent, robot) in [
+        ("NodePing", "NodePing"),
+        (
+            "Mozilla/5.0 (compatible; PingAdmin.Ru/1.2; +http://pingadmin.ru/free_test/)",
+            "PingAdmin.Ru",
+        ),
+    ] {
+        assert_eq!(
+            UserAgent::from_user_agent(user_agent).robot().as_deref(),
+            Some(robot),
+            "{user_agent}"
+        );
+    }
+}
+
+#[test]
+fn a_tablet_is_mobile() {
+    let ua = UserAgent::from_user_agent(
+        "Mozilla/5.0 (Linux; U; Sailfish 3.0; Tablet; rv:38.0) Gecko/38.0 Firefox/38.0 SailfishBrowser/1.0",
+    );
+
+    assert!(ua.is_tablet() && ua.is_mobile() && !ua.is_phone());
+    assert_eq!(ua.device_type(), DeviceType::Tablet);
+}
+
+#[test]
+fn every_oneplus_and_oppo_cph_code_names_its_maker() {
+    for (model, device) in [
+        // OnePlus 13s, 15, 15 and Nord 5.
+        ("CPH2723", Some("OnePlus")),
+        ("CPH2745", Some("OnePlus")),
+        ("CPH2749", Some("OnePlus")),
+        ("CPH2707", Some("OnePlus")),
+        // The OPPO A5 5G.
+        ("CPH2735", Some("Oppo")),
+        // A code neither maker uses.
+        ("CPH2000", None),
+    ] {
+        let user_agent = format!(
+            "Mozilla/5.0 (Linux; Android 15; {model}) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36"
+        );
+
+        assert_eq!(
+            UserAgent::from_user_agent(&user_agent).device(),
+            device,
+            "{model}"
+        );
+    }
+}
+
+#[test]
+fn tvs_in_any_format_but_not_apps_named_after_them() {
+    for user_agent in [
+        "Mozilla/5.0 (Linux; Android 11; 4K Google TV Stick Build/RTT0.210618.003; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/101.0.4951.61 Mobile Safari/537.36",
+        "Amazon AFTCA002 Kepler/1.1 Hulu/1.43.0 NativeClientPlatform/2025.09.8",
+        "Kepler/1.1 (Linux; AFTCL001)",
+        "Mozilla/5.0 (AppleTV11,1; CPU OS 11.1 like Mac OS X; en-US)",
+    ] {
+        assert_eq!(
+            UserAgent::from_user_agent(user_agent).device_type(),
+            DeviceType::Other,
+            "{user_agent}"
+        );
+    }
+
+    let ua = UserAgent::from_user_agent(
+        "AppleTVApp/1.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148",
+    );
+    assert_eq!(ua.device_type(), DeviceType::Phone);
+}
+
+#[test]
+fn languages_skip_malformed_members() {
+    let ua = headers(&[("accept-language", b"fr;q,en;q=0.8")]);
+    assert_eq!(ua.languages(), ["en"]);
+
+    let ua = headers(&[(
+        "accept-language",
+        b"bad tag, nl;q=0.5;q=0.9, de;level=1, toolongsubtag, es-419;q=0.7, *;q=0.1, en-US",
+    )]);
+    assert_eq!(ua.languages(), ["en-us", "es-419", "*"]);
+}
+
+#[test]
+fn versions_are_dotted_numbers() {
+    let ua = UserAgent::from_user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/1..2.");
+    assert_eq!(ua.version("Chrome").as_deref(), Some("1"));
+
+    let ua = UserAgent::from_user_agent(
+        "Mozilla/5.0 (iPhone; CPU iPhone OS 17_4__1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148",
+    );
+    assert_eq!(ua.version("iOS").as_deref(), Some("17.4"));
 }

@@ -21,7 +21,6 @@ pub(crate) const WORDS: &[&str] = &[
     "preview",
     "validat",
     "uptime",
-    "ping",
     "feed",
     "reader",
     "harvest",
@@ -160,10 +159,15 @@ pub(crate) const WORDS: &[&str] = &[
     "Syndication",
 ];
 
+/// Words that only count in a token with no dot before them, so an app's package name, such as
+/// `com.dianping.v1`, isn't a robot, while `NodePing` is.
+pub(crate) const TOKEN_WORDS: &[&str] = &["ping"];
+
 /// Phones and apps whose names hold one of the words but aren't robots, removed before the match:
-/// the model after `Android 8.1.0;`, such as `Capture+` or `Perla`, the device list Instagram adds
-/// after `Android (31/12;`, which holds codenames such as `htc_botdugls`, and a few more.
-pub(crate) const NOT_ROBOTS: &str = r"\bAndroid [\d.]+;(?: [a-z]{2}(?:[-_][a-z]{2,4})?;)? [^;)]*|\bAndroid \(\d+/[^)]*\)|\bCUBOT|\b(?:[A-Z] |ID ?|POWER )bot(?:\d+|\b)|Technology(?: |%20)Preview\b|https?://(?:www\.)?(?:bsalsa|avantbrowser)\.com/?";
+/// the words of the model after `Android 8.1.0;`, such as `Capture+` or `Perla`, but not a product
+/// with a version there, such as `ExampleBot/1.0`; the device list Instagram adds after
+/// `Android (31/12;`, which holds codenames such as `htc_botdugls`; and a few more.
+pub(crate) const NOT_ROBOTS: &str = r"\bAndroid [\d.]+;(?: [a-z]{2}(?:[-_][a-z]{2,4})?;)?(?: +[^\s;)/]+(?=[\s;)]|$))+|\bAndroid \(\d+/[^)]*\)|\bCUBOT|\b(?:[A-Z] |ID ?|POWER )bot(?:\d+|\b)|Technology(?: |%20)Preview\b|https?://(?:www\.)?(?:bsalsa|avantbrowser)\.com/?";
 
 /// A web address or an email address. Browsers never put one in their user agent; robots often
 /// say where to read about them, or whom to write to.

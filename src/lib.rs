@@ -51,15 +51,22 @@ use crate::rules::{RULES, Rule, headers, matches, mobile};
 /// The longest user agent the rules read, in bytes.
 const MAX_USER_AGENT: usize = 500;
 
+/// The most kept of any other header, such as `Accept-Language`, in bytes.
+const MAX_HEADER: usize = 1_000;
+
 /// What a request's headers say about the browser, platform and device that sent it.
 ///
 /// It keeps only the headers detection reads, never cookies or credentials, and its `Debug`
-/// shows the user agent alone.
+/// shows what was detected, never the user agent itself.
 #[derive(Clone, Default)]
 pub struct UserAgent {
-    /// The headers detection reads, keyed as `HTTP_USER_AGENT`, the names the rules use.
+    /// The headers detection reads, keyed as `HTTP_USER_AGENT`, the names the rules use, and cut
+    /// to what the rules read.
     headers: HashMap<String, Vec<u8>>,
-    user_agent: Option<Vec<u8>>,
+    /// Whether the request had any `CloudFront-` header.
+    cloudfront: bool,
+    /// The user agent the rules read.
+    ua: Option<Vec<u8>>,
 }
 
 /// The kind of device, from [`UserAgent::device_type`].
@@ -101,11 +108,11 @@ impl fmt::Display for DeviceType {
 impl fmt::Debug for UserAgent {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("UserAgent")
-            .field(
-                "user_agent",
-                &self.user_agent.as_deref().map(String::from_utf8_lossy),
-            )
-            .finish_non_exhaustive()
+            .field("browser", &self.browser())
+            .field("platform", &self.platform())
+            .field("device_type", &self.device_type())
+            .field("robot", &self.robot())
+            .finish()
     }
 }
 
@@ -115,29 +122,39 @@ impl UserAgent {
     #[must_use]
     pub fn from_headers(headers: &HeaderMap) -> Self {
         let mut server: HashMap<String, Vec<u8>> = HashMap::new();
+        let mut cloudfront = false;
 
         for (name, value) in headers {
+            // Only `User-Agent` is `HTTP_USER_AGENT`, never a header named `user_agent`.
+            if name.as_str().contains('_') {
+                continue;
+            }
             let key = format!(
                 "HTTP_{}",
                 name.as_str().to_ascii_uppercase().replace('-', "_")
             );
+            cloudfront |= key.starts_with("HTTP_CLOUDFRONT_");
             if !headers::is_read(&key) {
                 continue;
             }
-            server
-                .entry(key)
-                .and_modify(|joined| {
-                    joined.extend_from_slice(b", ");
-                    joined.extend_from_slice(value.as_bytes());
-                })
-                .or_insert_with(|| value.as_bytes().to_vec());
+            let (value, limit) = if headers::is_user_agent(&key) {
+                (trim_start(value.as_bytes()), MAX_USER_AGENT)
+            } else {
+                (value.as_bytes(), MAX_HEADER)
+            };
+            let joined = server.entry(key).or_default();
+            if !joined.is_empty() {
+                append_capped(joined, b", ", limit);
+            }
+            append_capped(joined, value, limit);
         }
 
         let mut agent = Self {
             headers: server,
-            user_agent: None,
+            cloudfront,
+            ua: None,
         };
-        agent.user_agent = agent.user_agent_from_headers();
+        agent.ua = agent.user_agent_from_headers();
         agent
     }
 
@@ -148,15 +165,16 @@ impl UserAgent {
 
         Self {
             headers: HashMap::new(),
-            user_agent: (!is_empty(user_agent)).then(|| prepare(user_agent)),
+            cloudfront: false,
+            ua: (!is_empty(user_agent)).then(|| prepare(user_agent)),
         }
     }
 
     /// The user agent the detection reads: the `User-Agent` header, plus the extra user agent
-    /// headers some phones and proxies send, cut to 500 bytes.
+    /// headers some phones and proxies send, without leading blanks and cut to 500 bytes.
     #[must_use]
     pub fn user_agent(&self) -> Option<String> {
-        self.user_agent
+        self.ua
             .as_deref()
             .map(|ua| String::from_utf8_lossy(ua).into_owned())
     }
@@ -182,6 +200,7 @@ impl UserAgent {
             || self
                 .device_rule()
                 .is_some_and(|rule| matches!(rule.kind, Some(Kind::Phone | Kind::Tablet)))
+            || self.is_tablet()
     }
 
     /// Whether the request comes from a tablet.
@@ -294,7 +313,7 @@ impl UserAgent {
     /// `version("iOS")`, with dots: iOS's `17_4_1` is `17.4.1`.
     #[must_use]
     pub fn version(&self, name: &str) -> Option<String> {
-        let subject = self.user_agent.as_deref()?;
+        let subject = self.ua.as_deref()?;
         let rule = RULES
             .browsers
             .iter()
@@ -307,7 +326,8 @@ impl UserAgent {
     }
 
     /// The version as a number, with everything after the first separator as decimals: `17_4_1`
-    /// is `17.41`.
+    /// is `17.41`. It's for a quick check such as `>= 17.0`, not for ordering: `17.10` and `17.1`
+    /// both give `17.1`.
     #[must_use]
     pub fn version_number(&self, name: &str) -> Option<f64> {
         let version = self.version(name)?.replace(['_', ' ', '/'], ".");
@@ -322,8 +342,8 @@ impl UserAgent {
     /// The languages of the `Accept-Language` header, most preferred first, such as
     /// `["nl-nl", "nl", "en"]`. A language sent twice takes its last weight, languages with the
     /// same weight keep the order they were sent in, and one weighted `q=0`, which the browser
-    /// refuses, is left out. Empty members and weights that aren't a number from 0 to 1 with at
-    /// most three decimals are skipped.
+    /// refuses, is left out. A member that isn't a language range such as `en-US`, `es-419` or
+    /// `*`, with at most a `q` weight from 0 to 1 with up to three decimals, is skipped.
     #[must_use]
     pub fn languages(&self) -> Vec<String> {
         let Some(header) = self
@@ -338,19 +358,7 @@ impl UserAgent {
         let mut index: HashMap<String, usize> = HashMap::new();
 
         for member in String::from_utf8_lossy(header).split(',') {
-            let mut parts = member.split(';');
-            let language = parts.next().unwrap_or_default().trim().to_lowercase();
-            let mut priority = Some(1.0);
-
-            for parameter in parts {
-                if let Some((name, value)) = parameter.split_once('=')
-                    && name.trim().eq_ignore_ascii_case("q")
-                {
-                    priority = quality(value.trim());
-                }
-            }
-
-            let Some(priority) = priority.filter(|_| !language.is_empty()) else {
+            let Some((language, priority)) = language_member(member) else {
                 continue;
             };
 
@@ -371,9 +379,7 @@ impl UserAgent {
     }
 
     fn matches(&self, regex: &Regex) -> bool {
-        self.user_agent
-            .as_deref()
-            .is_some_and(|ua| matches(regex, ua))
+        self.ua.as_deref().is_some_and(|ua| matches(regex, ua))
     }
 
     fn first_match(&self, rules: &[Rule]) -> Option<&'static str> {
@@ -407,7 +413,7 @@ impl UserAgent {
 
     /// What a CloudFront viewer header says, when CloudFront is the only user agent there is.
     fn cloudfront_viewer(&self, header: &str) -> Option<bool> {
-        if self.user_agent.as_deref() != Some(b"Amazon CloudFront") {
+        if self.ua.as_deref() != Some(b"Amazon CloudFront") {
             return None;
         }
 
@@ -427,18 +433,13 @@ impl UserAgent {
             return Some(prepare(&user_agent));
         }
 
-        let cloudfront = self
-            .headers
-            .keys()
-            .any(|key| key.starts_with("HTTP_CLOUDFRONT_"));
-
-        cloudfront.then(|| b"Amazon CloudFront".to_vec())
+        self.cloudfront.then(|| b"Amazon CloudFront".to_vec())
     }
 
     /// The robot's name: the token holding a robot word, or the first product of a user agent
     /// with a web or email address. Parts that only look like robots are removed first.
     fn crawler_match(&self) -> Option<Vec<u8>> {
-        let subject = match self.user_agent.as_deref().filter(|ua| !is_empty(ua)) {
+        let subject = match self.ua.as_deref().filter(|ua| !is_empty(ua)) {
             Some(ua) => ua.to_vec(),
             None => self.crawler_user_agent(),
         };
@@ -501,22 +502,38 @@ fn is_empty(value: &[u8]) -> bool {
     value.is_empty() || value == b"0"
 }
 
-/// Trims spaces, tabs, line breaks, NUL and vertical tabs from both ends.
-fn trim(value: &[u8]) -> &[u8] {
-    let blank = |byte: &u8| matches!(byte, b' ' | b'\t' | b'\n' | b'\r' | b'\0' | b'\x0B');
-    let start = value
-        .iter()
-        .position(|byte| !blank(byte))
-        .unwrap_or(value.len());
-    let end = value
-        .iter()
-        .rposition(|byte| !blank(byte))
-        .map_or(start, |end| end + 1);
-
-    &value[start..end]
+/// Whether a byte is a space, a tab, a line break, NUL or a vertical tab.
+fn is_blank(byte: u8) -> bool {
+    matches!(byte, b' ' | b'\t' | b'\n' | b'\r' | b'\0' | b'\x0B')
 }
 
-/// Trimmed, then cut to 500 bytes.
+/// Trims blanks from both ends.
+fn trim(value: &[u8]) -> &[u8] {
+    let value = trim_start(value);
+    let end = value
+        .iter()
+        .rposition(|byte| !is_blank(*byte))
+        .map_or(0, |end| end + 1);
+
+    &value[..end]
+}
+
+/// Trims blanks from the start.
+fn trim_start(value: &[u8]) -> &[u8] {
+    let start = value
+        .iter()
+        .position(|byte| !is_blank(*byte))
+        .unwrap_or(value.len());
+
+    &value[start..]
+}
+
+/// Appends as much of `value` as fits in `limit` bytes.
+fn append_capped(joined: &mut Vec<u8>, value: &[u8], limit: usize) {
+    let room = limit.saturating_sub(joined.len());
+    joined.extend_from_slice(&value[..value.len().min(room)]);
+}
+
 /// Appends `value` and a space, never growing past what the rules read, so a huge header costs
 /// no more than a short one.
 fn append_bounded(user_agent: &mut Vec<u8>, value: &[u8]) {
@@ -527,6 +544,7 @@ fn append_bounded(user_agent: &mut Vec<u8>, value: &[u8]) {
     }
 }
 
+/// Trimmed, then cut to 500 bytes.
 fn prepare(user_agent: &[u8]) -> Vec<u8> {
     let user_agent = trim(user_agent);
 
@@ -538,6 +556,33 @@ fn contains(haystack: &[u8], needle: &[u8]) -> bool {
         || haystack
             .windows(needle.len())
             .any(|window| window == needle)
+}
+
+/// An `Accept-Language` member: a basic language range, such as `en-us`, `es-419` or `*`, in
+/// lowercase, and its weight, from at most one `q` parameter. Anything else is `None`.
+fn language_member(member: &str) -> Option<(String, f64)> {
+    let mut parts = member.split(';');
+    let language = parts.next()?.trim();
+    let priority = match parts.next() {
+        None => 1.0,
+        Some(parameter) => {
+            let (name, value) = parameter.split_once('=')?;
+            if !name.trim().eq_ignore_ascii_case("q") {
+                return None;
+            }
+            quality(value.trim())?
+        }
+    };
+
+    let range = language == "*"
+        || language.split('-').enumerate().all(|(at, subtag)| {
+            (1..=8).contains(&subtag.len())
+                && subtag
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphabetic() || (at > 0 && byte.is_ascii_digit()))
+        });
+
+    (range && parts.next().is_none()).then(|| (language.to_ascii_lowercase(), priority))
 }
 
 /// An `Accept-Language` weight: 0 to 1, with at most three decimals, such as `0.8` or `1.000`.
@@ -595,7 +640,27 @@ fn leading_number(value: &str) -> f64 {
 
 #[cfg(test)]
 mod tests {
-    use super::leading_number;
+    use super::{UserAgent, leading_number};
+    use laravel::axum::http::{HeaderMap, HeaderValue};
+
+    #[test]
+    fn keeps_only_the_cloudfront_headers_detection_reads() {
+        let mut map = HeaderMap::new();
+        map.insert(
+            "cloudfront-viewer-address",
+            HeaderValue::from_static("203.0.113.7:4711"),
+        );
+        map.insert(
+            "cloudfront-is-tablet-viewer",
+            HeaderValue::from_static("true"),
+        );
+
+        let ua = UserAgent::from_headers(&map);
+
+        assert_eq!(ua.headers.len(), 1);
+        assert!(ua.headers.contains_key("HTTP_CLOUDFRONT_IS_TABLET_VIEWER"));
+        assert!(ua.is_tablet());
+    }
 
     #[test]
     fn reads_the_leading_number() {
