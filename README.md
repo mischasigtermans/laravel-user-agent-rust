@@ -5,6 +5,8 @@
 
 Laravel User Agent for Rust detects the browser, platform, device and robot behind a request in a [Laravel for Rust](https://laravel.com/rust) app.
 
+Try it live on [mischa.sigtermans.me](https://mischa.sigtermans.me/project/laravel-user-agent-rust).
+
 ## Installation
 
 Requires Rust 1.99 and `laravel-rust` 0.1. PCRE2 is built from source, so the build needs a C compiler.
