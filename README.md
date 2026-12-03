@@ -5,7 +5,7 @@
 
 Laravel User Agent for Rust detects the browser, platform, device and robot behind a request in a [Laravel for Rust](https://laravel.com/rust) app.
 
-Try it live on [mischa.sigtermans.me](https://mischa.sigtermans.me/project/laravel-user-agent-rust).
+Try it live on [mischa.sigtermans.me](https://mischa.sigtermans.me/project/laravel-user-agent-rust#demo).
 
 ## Installation
 
