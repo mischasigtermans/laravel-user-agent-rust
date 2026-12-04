@@ -18,12 +18,12 @@ include = ["/src/", "/tests/", "/clippy.toml", "/README.md", "/LICENSE", "/CHANG
 name = "laravel_user_agent"
 
 [dependencies]
-laravel = { package = "laravel-rust", version = "0.1.2", default-features = false }
+laravel = { package = "laravel-rust", version = "0.2", default-features = false }
 pcre2 = "0.2.11"
 serde = { version = "1", features = ["derive"] }
 
 [dev-dependencies]
-laravel = { package = "laravel-rust", version = "0.1.2", default-features = false, features = ["minijinja"] }
+laravel = { package = "laravel-rust", version = "0.2", default-features = false, features = ["minijinja"] }
 serde_json = "1"
 
 [lints.rust]
