@@ -9,7 +9,7 @@ Try it live on [mischa.sigtermans.me](https://mischa.sigtermans.me/project/larav
 
 ## Installation
 
-Requires Rust 1.99 and `laravel-rust` 0.1. PCRE2 is built from source, so the build needs a C compiler.
+Requires Rust 1.99 and `laravel-rust` 0.2. PCRE2 is built from source, so the build needs a C compiler.
 
 ```sh
 cargo add laravel-user-agent-rust
