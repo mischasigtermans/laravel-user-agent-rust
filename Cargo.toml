@@ -1,6 +1,6 @@
 [package]
 name = "laravel-user-agent-rust"
-version = "0.3.0"
+version = "0.4.0"
 edition = "2024"
 rust-version = "1.99"
 description = "Laravel User Agent for Rust: browser, platform, device and robot detection for Laravel for Rust"
@@ -18,12 +18,12 @@ include = ["/src/", "/tests/", "/clippy.toml", "/README.md", "/LICENSE", "/CHANG
 name = "laravel_user_agent"
 
 [dependencies]
-laravel = { package = "laravel-rust", version = "0.2", default-features = false }
+laravel = { package = "laravel-rust", version = "0.7", default-features = false }
 pcre2 = "0.2.11"
 serde = { version = "1", features = ["derive"] }
 
 [dev-dependencies]
-laravel = { package = "laravel-rust", version = "0.2", default-features = false, features = ["minijinja"] }
+laravel = { package = "laravel-rust", version = "0.7", default-features = false, features = ["minijinja"] }
 serde_json = "1"
 
 [lints.rust]
